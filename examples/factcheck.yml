@@ -1,0 +1,44 @@
+# Copy to .factcheck.yml in the root of your repo. Everything here is optional.
+
+# Block at this severity: none | low | medium | high
+fail_on: high
+
+# Files that are never price data
+exclude:
+  - "**/package.json"
+
+# Apply to every dataset
+defaults:
+  calendar: auto            # auto | weekdays | 24/5 | 24/7 | NYSE | LSE | XETR | JPX | ...
+  outlier_z: 12             # robust standard deviations before a move is "impossible"
+  min_move: 0.10            # ... and it must also be at least 10%
+  max_move: 0.50            # outliers this big are high severity
+
+# Settings per folder or file. A file listed here must be a valid dataset.
+datasets:
+  - path: "data/crypto/**"
+    calendar: 24/7
+    min_move: 0.20
+
+  - path: "data/fx/**"
+    calendar: 24/5
+    min_move: 0.03
+    spike_min_move: 0.01
+
+  - path: "data/vendor_x/**"
+    columns: {date: AsOf, symbol: BBG_ID, close: PX_OFFICIAL}
+    date_format: "%d/%m/%Y"
+
+  - path: "data/matrix/closes.parquet"
+    layout: wide            # one date column, then one column per symbol
+
+  - path: "data/spreads/**"
+    allow_negative: true
+
+# Reviewed exceptions. `reason` is required and is shown in the report.
+ignore:
+  - rule: outlier
+    symbol: GME
+    from: 2021-01-13
+    to: 2021-02-10
+    reason: Short squeeze; prices confirmed against a second vendor

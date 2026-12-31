@@ -1,0 +1,123 @@
+name: Market Data Fact-Checker
+description: >-
+  Blocks bad price data before a backtest uses it: bad ticks, gaps, unadjusted
+  splits, format drift and rewritten history.
+author: RyMB-007
+branding:
+  icon: check-circle
+  color: blue
+
+inputs:
+  scope:
+    description: "What to check: `changed` (datasets changed by the PR or push) or `all` (every dataset in the repo)."
+    default: changed
+  fail-on:
+    description: Fail at or above this severity (none | low | medium | high). Overrides `fail_on` in the settings file.
+    default: ""
+  config:
+    description: Settings file. Defaults to `.factcheck.yml` if it exists.
+    default: ""
+  comment:
+    description: Post / update a sticky comment on the pull request.
+    default: "true"
+  github-token:
+    description: Token used to post the PR comment (needs pull-requests write).
+    default: ${{ github.token }}
+  base:
+    description: Base revision (defaults to the PR base, or the previous commit on push).
+    default: ""
+  head:
+    description: Head revision (defaults to the PR head, or the pushed commit).
+    default: ""
+  python-version:
+    description: Python version to run the tool with.
+    default: "3.12"
+
+outputs:
+  failed:
+    description: "`true` if the check found something at or above the failure threshold."
+    value: ${{ steps.check.outputs.failed }}
+  datasets:
+    description: Number of price datasets checked.
+    value: ${{ steps.check.outputs.datasets }}
+  high:
+    description: Number of new high-severity findings.
+    value: ${{ steps.check.outputs.high }}
+  medium:
+    description: Number of new medium-severity findings.
+    value: ${{ steps.check.outputs.medium }}
+  low:
+    description: Number of new low-severity findings.
+    value: ${{ steps.check.outputs.low }}
+  report-path:
+    description: Path to the full Markdown report.
+    value: ${{ steps.check.outputs.report-path }}
+  json-path:
+    description: Path to the JSON report.
+    value: ${{ steps.check.outputs.json-path }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v7
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install market-data-fact-checker
+      shell: bash
+      run: python -m pip install --quiet --disable-pip-version-check "${GITHUB_ACTION_PATH}"
+
+    - name: Check datasets
+      id: check
+      shell: bash
+      env:
+        SCOPE: ${{ inputs.scope }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        CONFIG: ${{ inputs.config }}
+        BASE: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
+        HEAD: ${{ inputs.head || github.event.pull_request.head.sha || github.sha }}
+        FACTCHECK_FOOTER: "<sub>[Workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) · full report in the job summary</sub>"
+      run: |
+        out="$RUNNER_TEMP/factcheck"
+        mkdir -p "$out"
+        echo "report-path=$out/report.md" >> "$GITHUB_OUTPUT"
+        echo "json-path=$out/report.json" >> "$GITHUB_OUTPUT"
+        case "$SCOPE" in
+          changed) args=(git --head "$HEAD"); [[ -n "$BASE" ]] && args+=(--base "$BASE") ;;
+          all) args=(scan .) ;;
+          *) echo "::error::scope must be changed or all"; exit 2 ;;
+        esac
+        [[ -n "$FAIL_ON" ]] && args+=(--fail-on "$FAIL_ON")
+        [[ -n "$CONFIG" ]] && args+=(--config "$CONFIG")
+        # 1 means "bad data found": keep going so the comment is posted first.
+        status=0
+        factcheck "${args[@]}" --annotate -o "$out/report.md" \
+          --comment-output "$out/comment.md" --json "$out/report.json" || status=$?
+        (( status <= 1 )) || exit "$status"
+        # GitHub drops job summaries above 1 MiB.
+        if (( $(wc -c < "$out/report.md") < 1000000 )); then
+          cat "$out/report.md" >> "$GITHUB_STEP_SUMMARY"
+        else
+          cat "$out/comment.md" >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+    - name: Comment on pull request
+      if: inputs.comment == 'true' && github.event.pull_request.number
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        DATASETS: ${{ steps.check.outputs.datasets }}
+      run: |
+        extra=()
+        [[ "${DATASETS:-0}" == "0" ]] && extra+=(--update-only)
+        factcheck comment --repo "$GITHUB_REPOSITORY" --pr "$PR_NUMBER" \
+          --body-file "$RUNNER_TEMP/factcheck/comment.md" "${extra[@]}" \
+          || echo "::warning::Could not post the PR comment (fork PRs get a read-only token). The report is in the job summary."
+
+    - name: Enforce threshold
+      if: steps.check.outputs.failed == 'true'
+      shell: bash
+      run: |
+        echo "::error::Market data check failed. See the PR comment / job summary."
+        exit 1

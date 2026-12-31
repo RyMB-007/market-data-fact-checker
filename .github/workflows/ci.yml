@@ -1,0 +1,49 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e ".[test]"
+      - run: pytest -q
+
+  # Run the real action on a repo whose last commit breaks the data.
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Commit clean data, then bad data
+        run: |
+          git config user.name ci && git config user.email ci@example.com
+          mkdir data
+          cp examples/demo/prices_clean.csv data/prices.csv && git add data && git commit -qm clean
+          echo "BASE=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          cp examples/demo/prices_bad.csv data/prices.csv && git commit -qam bad
+          echo "HEAD=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - id: clean
+        uses: ./
+        with: {base: "${{ env.BASE }}~1", head: "${{ env.BASE }}", comment: "false"}
+      - id: bad
+        uses: ./
+        continue-on-error: true
+        with: {base: "${{ env.BASE }}", head: "${{ env.HEAD }}", comment: "false"}
+      - name: The clean commit passes and the bad one is blocked
+        env:
+          CLEAN: ${{ steps.clean.outputs.failed }}/${{ steps.clean.outputs.datasets }}
+          BAD: ${{ steps.bad.outputs.failed }}/${{ steps.bad.outcome }}
+        run: |
+          echo "clean=$CLEAN bad=$BAD"
+          [[ "$CLEAN" == "false/1" && "$BAD" == "true/failure" ]]
