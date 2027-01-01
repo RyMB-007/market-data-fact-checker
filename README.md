@@ -101,7 +101,7 @@ Outputs: `failed`, `datasets`, `high`, `medium`, `low`, `report-path`, `json-pat
 ## CLI
 
 ```bash
-pip install git+https://github.com/RyMB-007/market-data-fact-checker@v1
+pip install market-data-fact-checker
 ```
 
 ```bash
