@@ -21,6 +21,6 @@ jobs:
         with:
           fetch-depth: 0     # needed to compare against the previous version
           lfs: true          # if your datasets are stored with Git LFS
-      - uses: RyMB-007/market-data-fact-checker@main
+      - uses: RyMB-007/market-data-fact-checker@v1
         with:
           scope: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'all' || 'changed' }}

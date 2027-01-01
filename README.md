@@ -1,16 +1,19 @@
 # 📈 Market Data Fact-Checker
 
 [![CI](https://github.com/RyMB-007/market-data-fact-checker/actions/workflows/ci.yml/badge.svg)](https://github.com/RyMB-007/market-data-fact-checker/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://github.com/RyMB-007/market-data-fact-checker/blob/main/LICENSE)
 
 **CI for price data.** A GitHub Action (and CLI) that checks CSV, Parquet and JSON
 datasets when they are committed, and blocks the merge when a vendor glitch would
 poison a backtest: bad ticks, missing sessions, unadjusted splits and dividends,
 format drift, or history that was quietly rewritten.
 
+**See it work:** [this demo pull request](https://github.com/RyMB-007/market-data-demo/pull/1)
+contains a bad vendor file, and the check catches it.
+
 ## What a report looks like
 
-From the [demo dataset](examples/demo) ([full report](examples/demo/sample-report.md)):
+From the [demo dataset](https://github.com/RyMB-007/market-data-fact-checker/blob/main/examples/demo) ([full report](https://github.com/RyMB-007/market-data-fact-checker/blob/main/examples/demo/sample-report.md)):
 
 | | Check | Symbol | When | What | Line |
 |---|---|---|---|---|--:|
@@ -21,9 +24,9 @@ From the [demo dataset](examples/demo) ([full report](examples/demo/sample-repor
 
 ## Quick start
 
-1. Copy [`examples/workflows/market-data.yml`](examples/workflows/market-data.yml) to
+1. Copy [`examples/workflows/market-data.yml`](https://github.com/RyMB-007/market-data-fact-checker/blob/main/examples/workflows/market-data.yml) to
    `.github/workflows/` in the repo that holds your data.
-2. Optional: copy [`examples/factcheck.yml`](examples/factcheck.yml) to `.factcheck.yml`
+2. Optional: copy [`examples/factcheck.yml`](https://github.com/RyMB-007/market-data-fact-checker/blob/main/examples/factcheck.yml) to `.factcheck.yml`
    and adjust it.
 3. To make it a real gate, mark the check as **required** in the branch protection rules.
    Without that, a failed check is only a warning.
@@ -98,7 +101,7 @@ Outputs: `failed`, `datasets`, `high`, `medium`, `low`, `report-path`, `json-pat
 ## CLI
 
 ```bash
-pip install git+https://github.com/RyMB-007/market-data-fact-checker
+pip install git+https://github.com/RyMB-007/market-data-fact-checker@v1
 ```
 
 ```bash
@@ -124,6 +127,14 @@ Exit codes: `0` passed, `1` bad data found, `2` the check could not run.
   gets no intraday gap check.
 * Files are loaded into memory. 619,000 rows take roughly 15 seconds.
 
+## Versioning
+
+Releases follow [semantic versioning](https://semver.org/) and are listed in the
+[changelog](https://github.com/RyMB-007/market-data-fact-checker/blob/main/CHANGELOG.md).
+
+* `@v1` always points at the latest `v1.x.y` release. Use it to get fixes automatically.
+* `@v1.0.0` (an exact tag) never changes. Use it if you want to upgrade on your own schedule.
+
 ## Development
 
 ```bash
@@ -132,6 +143,14 @@ pytest -q
 python examples/make_demo.py            # rebuild the demo data and sample report
 ```
 
+### Releasing (maintainers)
+
+1. Update `version` in `pyproject.toml` and `__version__` in `factchecker/__init__.py`,
+   and move the `[Unreleased]` notes in `CHANGELOG.md` under the new version.
+2. Merge to `main`, then publish a GitHub Release with the tag `vX.Y.Z` targeting `main`.
+3. The **Release** workflow runs the tests, moves the `vX` tag to the release, and
+   publishes the package to PyPI.
+
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/RyMB-007/market-data-fact-checker/blob/main/LICENSE)
